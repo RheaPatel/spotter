@@ -1,0 +1,201 @@
+import Charts
+import SquatCore
+import SwiftUI
+
+struct SummaryView: View {
+    let summary: SetSummary
+    let frames: [Frame]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    headline
+                    if !frames.isEmpty {
+                        ReplayView(frames: frames, targetAngle: summary.targetAngle)
+                    }
+                    if summary.count > 0 {
+                        depthChart
+                        stats
+                        repList
+                    }
+                }
+                .padding(20)
+            }
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("Set done")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .tint(Palette.hit)
+    }
+
+    private var headline: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            BigStat(value: "\(summary.count)", label: summary.count == 1 ? "rep" : "reps")
+            BigStat(value: "\(summary.hitCount)/\(summary.count)", label: "hit depth",
+                    color: summary.hitCount == summary.count && summary.count > 0 ? Palette.hit : .white)
+            if let avg = summary.averageDepth {
+                BigStat(value: "\(Int(avg.rounded()))°", label: "avg depth")
+            }
+        }
+    }
+
+    private var depthChart: some View {
+        Card(title: "Depth per rep") {
+            Chart {
+                ForEach(summary.reps) { rep in
+                    BarMark(x: .value("Rep", "\(rep.number)"), y: .value("Depth", rep.depth))
+                        .foregroundStyle(rep.hitTarget ? Palette.hit : Palette.miss)
+                        .cornerRadius(6)
+                }
+                RuleMark(y: .value("Goal", summary.targetAngle))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .annotation(position: .top, alignment: .leading) {
+                        Text("goal \(Int(summary.targetAngle))°").font(.caption2).foregroundStyle(.secondary)
+                    }
+            }
+            .chartYScale(domain: 0...max(120, (summary.deepest?.depth ?? 0) + 10))
+            .chartYAxis { AxisMarks(values: [0, 45, 90]) { AxisGridLine(); AxisValueLabel() } }
+            .frame(height: 170)
+        }
+    }
+
+    private var stats: some View {
+        Card(title: "Tempo & form") {
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
+                if let down = summary.averageDescent, let up = summary.averageAscent {
+                    GridRow {
+                        StatLine(label: "Down", value: String(format: "%.1fs", down))
+                        StatLine(label: "Up", value: String(format: "%.1fs", up))
+                    }
+                }
+                GridRow {
+                    if let deepest = summary.deepest {
+                        StatLine(label: "Deepest", value: "\(Int(deepest.depth.rounded()))° (rep \(deepest.number))")
+                    }
+                    if let spread = summary.depthSpread {
+                        StatLine(label: "Consistency", value: "±\(Int(spread.rounded()))°")
+                    }
+                }
+                if let drop = summary.averageHeadDrop {
+                    GridRow {
+                        StatLine(label: "Head drop", value: "~\(Int((drop * 100).rounded())) cm")
+                        if let tilt = summary.averageHeadTilt {
+                            StatLine(label: "Head dips", value: "\(Int(tilt.rounded()))° down")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var repList: some View {
+        Card(title: "Reps") {
+            VStack(spacing: 10) {
+                ForEach(summary.reps) { rep in
+                    HStack {
+                        Circle().fill(rep.hitTarget ? Palette.hit : Palette.miss).frame(width: 8, height: 8)
+                        Text("Rep \(rep.number)").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text("\(Int(rep.depth.rounded()))°").monospacedDigit()
+                        Text(String(format: "↓%.1fs ↑%.1fs", rep.descentDuration, rep.ascentDuration))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        if let drop = rep.headDrop {
+                            Text("\(Int((drop * 100).rounded()))cm").monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+    }
+}
+
+/// Plays your set back as the stick figure.
+struct ReplayView: View {
+    let frames: [Frame]
+    let targetAngle: Double
+    @State private var playhead: Double = 0
+    @State private var playing = true
+    @State private var lastTick: Date?
+
+    private var duration: Double { frames.last?.time ?? 0 }
+
+    var body: some View {
+        Card(title: "Replay") {
+            VStack(spacing: 12) {
+                TimelineView(.animation(paused: !playing)) { context in
+                    let frame = Frame.interpolate(frames, at: playhead)
+                    StickFigureView(thighAngle: frame?.thighAngle ?? 0, headTilt: frame?.headTilt ?? 0, targetAngle: targetAngle)
+                        .frame(height: 240)
+                        .onChange(of: context.date) { advance(to: context.date) }
+                }
+                HStack(spacing: 12) {
+                    Button {
+                        if playhead >= duration { playhead = 0 }
+                        playing.toggle()
+                        lastTick = nil
+                    } label: {
+                        Image(systemName: playing ? "pause.fill" : "play.fill").font(.title3)
+                    }
+                    Slider(value: Binding(get: { playhead }, set: { playhead = $0; playing = false }), in: 0...max(duration, 0.1))
+                    Text(String(format: "%.0fs", playhead)).monospacedDigit().font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func advance(to date: Date) {
+        defer { lastTick = date }
+        guard playing, let last = lastTick else { return }
+        playhead = min(duration, playhead + date.timeIntervalSince(last))
+        if playhead >= duration { playing = false }
+    }
+}
+
+struct Card<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title.uppercased()).font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            content
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22).fill(Palette.card))
+    }
+}
+
+struct BigStat: View {
+    var value: String
+    var label: String
+    var color: Color = .white
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(value).font(.system(size: 38, weight: .heavy, design: .rounded)).foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct StatLine: View {
+    var label: String
+    var value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.body.weight(.semibold)).monospacedDigit()
+        }
+    }
+}
