@@ -9,7 +9,8 @@ final class AudioCoach: NSObject, AVSpeechSynthesizerDelegate {
     private let synth = AVSpeechSynthesizer()
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
-    private lazy var chimeBuffer = Self.makeChime()
+    private lazy var chimeBuffer = Self.makeChime(notes: [1318.5, 1975.5], gain: 0.32, decay: 11)
+    private lazy var softChimeBuffer = Self.makeChime(notes: [659.3, 987.8], gain: 0.22, decay: 4)
     private var deactivateWhenDone = false
 
     override init() {
@@ -19,10 +20,13 @@ final class AudioCoach: NSObject, AVSpeechSynthesizerDelegate {
         engine.connect(player, to: engine.mainMixerNode, format: chimeBuffer.format)
     }
 
-    func activate() {
+    /// - Parameter ducking: lower your music while active. Off for posture,
+    ///   which stays on for a long time and should leave your music alone.
+    func activate(ducking: Bool) {
         deactivateWhenDone = false
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+        try? session.setCategory(.playback, mode: .voicePrompt,
+                                 options: ducking ? [.duckOthers, .interruptSpokenAudioAndMixWithOthers] : [.mixWithOthers])
         try? session.setActive(true)
         if !engine.isRunning { try? engine.start() }
     }
@@ -45,9 +49,10 @@ final class AudioCoach: NSObject, AVSpeechSynthesizerDelegate {
         synth.speak(utterance)
     }
 
-    func chime() {
+    /// Bright ding (squat depth) or a soft, low one (posture nudge).
+    func chime(soft: Bool = false) {
         if !engine.isRunning { try? engine.start() }
-        player.scheduleBuffer(chimeBuffer, at: nil, options: .interrupts)
+        player.scheduleBuffer(soft ? softChimeBuffer : chimeBuffer, at: nil, options: .interrupts)
         if !player.isPlaying { player.play() }
     }
 
@@ -60,23 +65,25 @@ final class AudioCoach: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    /// A short, bright two-note ding.
-    private static func makeChime() -> AVAudioPCMBuffer {
+    /// A short two-note ding.
+    private static func makeChime(notes: [Double], gain: Double, decay: Double) -> AVAudioPCMBuffer {
         let rate = 44_100.0
         let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
-        let length = AVAudioFrameCount(rate * 0.35)
+        let length = AVAudioFrameCount(rate * (decay < 8 ? 1.2 : 0.35))
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: length)!
         buffer.frameLength = length
         let samples = buffer.floatChannelData![0]
         for i in 0..<Int(length) {
             let t = Double(i) / rate
-            let second = t > 0.07
-            let freq = second ? 1975.5 : 1318.5
-            let local = second ? t - 0.07 : t
-            let attack = min(1, local / 0.004)
-            let envelope = attack * exp(-local * (second ? 11 : 30))
+            let soft = decay < 8
+            let gap = soft ? 0.22 : 0.07
+            let second = t > gap
+            let freq = second ? notes[1] : notes[0]
+            let local = second ? t - gap : t
+            let attack = min(1, local / (soft ? 0.02 : 0.004))
+            let envelope = attack * exp(-local * (second ? decay : (soft ? 8 : 30)))
             let tone = sin(2 * .pi * freq * t) + 0.3 * sin(4 * .pi * freq * t)
-            samples[i] = Float(0.32 * envelope * tone)
+            samples[i] = Float(gain * envelope * tone)
         }
         return buffer
     }

@@ -17,6 +17,10 @@ public struct SetSummary: Equatable, Sendable {
     public var averageAscent: TimeInterval? { average(reps.map(\.ascentDuration)) }
     public var averageHeadDrop: Double? { average(reps.compactMap(\.headDrop)) }
     public var averageHeadTilt: Double? { average(reps.compactMap(\.headTilt)) }
+    /// Total seconds under load across the set, from each rep's start down to back up.
+    public var timeUnderTension: TimeInterval { reps.map(\.timeUnderTension).reduce(0, +) }
+    /// Total seconds spent at or below the depth goal.
+    public var timeAtDepth: TimeInterval { reps.map(\.timeAtDepth).reduce(0, +) }
 
     /// How much depth varied rep to rep (standard deviation, degrees). Lower is steadier.
     public var depthSpread: Double? {

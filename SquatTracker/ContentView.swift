@@ -1,7 +1,7 @@
 import SquatCore
 import SwiftUI
 
-struct ContentView: View {
+struct SquatView: View {
     @State private var session = SquatSession()
     @State private var showSettings = false
     @State private var flash = false
@@ -40,9 +40,6 @@ struct ContentView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Palette.hit)
-        .onAppear { session.startListeningToAirPods() }
         .onChange(of: session.depthHits) {
             withAnimation(.easeOut(duration: 0.08)) { flash = true }
             withAnimation(.easeIn(duration: 0.5).delay(0.15)) { flash = false }
@@ -157,5 +154,5 @@ struct Chip: View {
 }
 
 #Preview {
-    ContentView()
+    SquatView()
 }

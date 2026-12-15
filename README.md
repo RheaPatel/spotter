@@ -1,23 +1,32 @@
-# Squat
+# Spotter
 
-A just-for-fun iPhone app that measures your squats with the sensors you already carry: your **phone in your front pocket** and your **AirPods**.
+A just-for-fun iPhone fitness coach that uses the sensors you already carry: your phone and your AirPods.
 
-- **Depth** – the phone tilts with your thigh, so it knows the angle of your thigh from vertical. 90° is thigh parallel to the floor.
-- **Chime at depth** – when you hit your goal you hear a ding in your AirPods and feel a buzz in your pocket.
-- **Rep counting** – the coach counts each rep out loud and says "Deeper" when one falls short.
-- **Head tracking** – AirPods motion sensors (`CMHeadphoneMotionManager`) estimate how far your head drops and how much you look down.
-- **Stick figure** – a side-on figure of you, live while you squat and as a replay afterwards, plus a per-rep depth chart and tempo (seconds down / up).
+## Squats
+
+Put your phone in your front pocket and your AirPods in.
+
+- **Depth.** The phone tilts with your thigh, so it knows your thigh's angle from vertical. 90° is thigh parallel to the floor.
+- **A chime at depth.** When you hit your goal you hear a ding in your AirPods and feel a buzz in your pocket.
+- **Rep counting.** A voice counts each rep and says "Deeper" when one falls short.
+- **Time under tension.** How long each rep took from starting down to standing back up, and how long you held at or below your depth goal.
+- **Head tracking.** The AirPods' motion sensors estimate how far your head drops and how much you look down.
+- **Stick figure.** A side-on figure of you, live while you squat and as a replay afterwards, plus a depth chart per rep.
+
+## Posture
+
+Sit up straight with your AirPods in and tap start. Spotter remembers that head angle, and if you stay hunched forward past your limit (15° by default) for more than a minute, you hear a soft chime. Glancing down at your phone doesn't count. It keeps track of how much of the time you sat upright.
 
 Nothing leaves the phone. No accounts, no network.
 
 ## How it works
 
-| Sensor | Reading | What we get |
+| Sensor | Reading | What Spotter gets |
 | --- | --- | --- |
-| iPhone (front pocket) | gravity vector | thigh angle, compared against a "standing tall" reference, so it doesn't matter which way up the phone sits in the pocket |
-| AirPods | attitude + user acceleration | head tilt, and head drop by double-integrating vertical acceleration with a zero-velocity correction at the top of each rep |
+| iPhone in a front pocket | gravity vector | thigh angle, compared against a "standing tall" reference, so it doesn't matter which way up the phone sits in the pocket |
+| AirPods | attitude and user acceleration (`CMHeadphoneMotionManager`) | head tilt for posture and squats, and head drop by double-integrating vertical acceleration with a zero-velocity correction at the top of each rep |
 
-Reps come from a small state machine on the thigh angle with separate "left standing" (35°) and "back to standing" (25°) thresholds, so jitter can't double-count. The screen turns off in your pocket (proximity sensor), and the set ends by itself after 10 seconds standing still.
+Reps come from a small state machine on the thigh angle with separate "left standing" (35°) and "back to standing" (25°) thresholds, so jitter can't double-count. In a squat set the screen turns off in your pocket (proximity sensor), and the set ends by itself after 10 seconds standing still. Posture uses the same kind of hysteresis so hovering near the line doesn't flicker between upright and slouching.
 
 The stick figure is built from that one thigh angle with a simple model of how shins and torso move in a squat, so treat it as a fun picture, not biomechanics.
 
@@ -25,23 +34,25 @@ The stick figure is built from that one thigh angle with a simple model of how s
 
 1. Open `SquatTracker.xcodeproj` in Xcode 26.
 2. Pick your iPhone as the run destination (sensors don't exist in the simulator) and press Run. Signing uses your personal team; change it under *Signing & Capabilities* if needed.
-3. Put your AirPods in, tap **Start set**, slip the phone into a front pocket and stand still until you hear "Go".
+3. Squats: put your AirPods in, tap **Start set**, slip the phone into a front pocket and stand still until you hear "Go".
+4. Posture: open the Posture tab, sit up straight, tap **Start watching**, and lock your phone.
 
-No iPhone handy? Turn on **Demo mode** in settings to watch a pretend set in the simulator.
+No iPhone handy? Each tab has a **Demo mode** in its settings that plays a pretend session in the simulator.
 
 ## Layout
 
-- `SquatCore/` – Swift package with all the logic (calibration, rep detection, head-drop estimate, pose, summary) and its tests. No UIKit, no sensors.
-- `SquatTracker/` – the SwiftUI app: sensors, voice coach, stick figure, summary.
+- `SquatCore/` is a Swift package with all the logic (calibration, rep detection, time under tension, head-drop estimate, posture monitor, pose) and its tests. No UIKit, no sensors.
+- `SquatTracker/` is the SwiftUI app: sensors, voice coach, chimes, stick figures, summaries.
 
 ```bash
 cd SquatCore && swift test
 ```
 
-## Not yet verified on a real device
+## Not yet tried on a real device
 
 This was built and tested in the simulator with synthetic data. On a phone, check:
 
-- the head tilt direction (AirPods pitch sign) – if the figure looks up when you look down, flip it in `SquatSession.startListeningToAirPods`
+- the head tilt direction (AirPods pitch sign). If the figure looks up when you look down, flip it in `AirPodsMotion.start`
 - how stable the thigh angle is in a loose vs. tight pocket
+- whether posture keeps listening with the phone locked (it keeps an audio session running for this)
 - the head-drop numbers, which are the roughest estimate here

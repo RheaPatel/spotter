@@ -71,9 +71,13 @@ struct SummaryView: View {
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
                 if let down = summary.averageDescent, let up = summary.averageAscent {
                     GridRow {
-                        StatLine(label: "Down", value: String(format: "%.1fs", down))
-                        StatLine(label: "Up", value: String(format: "%.1fs", up))
+                        StatLine(label: "Down (avg)", value: String(format: "%.1fs", down))
+                        StatLine(label: "Up (avg)", value: String(format: "%.1fs", up))
                     }
+                }
+                GridRow {
+                    StatLine(label: "Time under tension", value: String(format: "%.1fs", summary.timeUnderTension))
+                    StatLine(label: "Time at depth", value: String(format: "%.1fs", summary.timeAtDepth))
                 }
                 GridRow {
                     if let deepest = summary.deepest {
@@ -99,23 +103,31 @@ struct SummaryView: View {
         Card(title: "Reps") {
             VStack(spacing: 10) {
                 ForEach(summary.reps) { rep in
-                    HStack {
-                        Circle().fill(rep.hitTarget ? Palette.hit : Palette.miss).frame(width: 8, height: 8)
-                        Text("Rep \(rep.number)").font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Text("\(Int(rep.depth.rounded()))°").monospacedDigit()
-                        Text(String(format: "↓%.1fs ↑%.1fs", rep.descentDuration, rep.ascentDuration))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Circle().fill(rep.hitTarget ? Palette.hit : Palette.miss).frame(width: 8, height: 8)
+                            Text("Rep \(rep.number)").font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Text("\(Int(rep.depth.rounded()))°").font(.subheadline.weight(.semibold)).monospacedDigit()
+                        }
+                        Text(repDetail(rep))
+                            .font(.caption)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
-                        if let drop = rep.headDrop {
-                            Text("\(Int((drop * 100).rounded()))cm").monospacedDigit().foregroundStyle(.secondary)
-                        }
+                            .padding(.leading, 16)
                     }
-                    .font(.subheadline)
                 }
             }
         }
     }
+}
+
+private func repDetail(_ rep: Rep) -> String {
+    var parts = [String(format: "%.1fs under tension", rep.timeUnderTension)]
+    if rep.timeAtDepth > 0 { parts.append(String(format: "%.1fs at depth", rep.timeAtDepth)) }
+    parts.append(String(format: "↓%.1fs ↑%.1fs", rep.descentDuration, rep.ascentDuration))
+    if let drop = rep.headDrop { parts.append("head \(Int((drop * 100).rounded()))cm") }
+    return parts.joined(separator: " · ")
 }
 
 /// Plays your set back as the stick figure.

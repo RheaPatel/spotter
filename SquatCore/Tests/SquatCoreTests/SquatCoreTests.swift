@@ -69,6 +69,9 @@ final class RepDetectorTests: XCTestCase {
         // Timed from leaving the standing zone (25°) to the bottom, and back.
         XCTAssertEqual(rep.descentDuration, 0.9, accuracy: 0.05)
         XCTAssertEqual(rep.ascentDuration, 0.76, accuracy: 0.05)
+        XCTAssertEqual(rep.timeUnderTension, 1.66, accuracy: 0.05)
+        // Above 90° from 1.08 s to 1.2 s on the way down and back to 1.25 s on the way up.
+        XCTAssertEqual(rep.timeAtDepth, 0.2, accuracy: 0.05)
     }
 
     func testShallowDipIsNotARep() {
@@ -81,6 +84,14 @@ final class RepDetectorTests: XCTestCase {
         let angles = [0, 0] + ramp(0, 70, steps: 50) + ramp(70, 0, steps: 50) + [0]
         guard case let .completed(rep)? = run(angles).last else { return XCTFail() }
         XCTAssertFalse(rep.hitTarget)
+        XCTAssertEqual(rep.timeAtDepth, 0)
+    }
+
+    func testPauseAtTheBottomCountsAsTimeAtDepth() {
+        let angles = [0, 0] + ramp(0, 100, steps: 50) + Array(repeating: 100, count: 100) + ramp(100, 0, steps: 50) + [0]
+        guard case let .completed(rep)? = run(angles).last else { return XCTFail() }
+        XCTAssertEqual(rep.timeAtDepth, 2.0 + 0.2, accuracy: 0.06, "2 s paused plus the last stretch down and first stretch up")
+        XCTAssertEqual(SetSummary(reps: [rep], targetAngle: 90).timeAtDepth, rep.timeAtDepth)
     }
 
     func testJitterAtTheBottomAndTopCountsOnce() {
@@ -188,7 +199,7 @@ final class SetProcessorTests: XCTestCase {
 
     func testSummaryWording() {
         XCTAssertEqual(SetSummary(reps: [], targetAngle: 90).spoken, "No reps that time.")
-        let rep = Rep(number: 1, startTime: 0, bottomTime: 1, endTime: 2, depth: 93.4, hitTarget: true)
+        let rep = Rep(number: 1, startTime: 0, bottomTime: 1, endTime: 2, depth: 93.4, hitTarget: true, timeAtDepth: 0.3)
         XCTAssertEqual(SetSummary(reps: [rep], targetAngle: 90).spoken, "1 rep. It hit depth. Average 93 degrees.")
     }
 }

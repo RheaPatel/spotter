@@ -24,7 +24,6 @@ final class SquatSession {
     private(set) var summary: SetSummary?
     /// Bumps every time you hit depth, so the screen can flash.
     private(set) var depthHits = 0
-    private(set) var airPodsLive = false
     private(set) var notice: String?
 
     var targetAngle: Double = UserDefaults.standard.object(forKey: "targetAngle") as? Double ?? 90 {
@@ -48,10 +47,9 @@ final class SquatSession {
     }
 
     var phoneMotionAvailable: Bool { phoneMotion.isDeviceMotionAvailable }
-    var airPodsMotionAvailable: Bool { headphoneMotion.isDeviceMotionAvailable }
 
     @ObservationIgnored private let phoneMotion = CMMotionManager()
-    @ObservationIgnored private let headphoneMotion = CMHeadphoneMotionManager()
+    @ObservationIgnored private let airPods = AirPodsMotion.shared
     @ObservationIgnored private let coach = AudioCoach()
     @ObservationIgnored private let haptics = UIImpactFeedbackGenerator(style: .heavy)
     @ObservationIgnored private var processor = SetProcessor()
@@ -59,7 +57,6 @@ final class SquatSession {
     @ObservationIgnored private var demoTimer: Timer?
     @ObservationIgnored private var demo = DemoSquats()
     @ObservationIgnored private var demoStart: TimeInterval = 0
-    @ObservationIgnored private var lastHeadSample: TimeInterval = 0
     @ObservationIgnored private var calibrationStart: TimeInterval = 0
     @ObservationIgnored private var lastNudge: TimeInterval = 0
 
@@ -68,38 +65,16 @@ final class SquatSession {
 
     init() {
         coach.voiceOn = voiceOn
+        airPods.listen("squat") { [weak self] sample in
+            self?.ingestHead(lookingDown: sample.lookingDown, verticalAccel: sample.verticalAccel, at: sample.time)
+        }
     }
 
     // MARK: AirPods
 
-    /// Listens to the AirPods all the time the app is open, so the screen can
-    /// show whether they are connected. The first call asks for Motion access.
-    func startListeningToAirPods() {
-        guard headphoneMotion.isDeviceMotionAvailable, !headphoneMotion.isDeviceMotionActive else { return }
-        headphoneMotion.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
-            guard let motion else { return }
-            let gravity = Vec3(motion.gravity.x, motion.gravity.y, motion.gravity.z)
-            let user = Vec3(motion.userAcceleration.x, motion.userAcceleration.y, motion.userAcceleration.z)
-            let vertical = user.dot(gravity.normalized) * 9.81
-            // Pitch is nose-up positive; flip it so looking down is positive.
-            let lookingDown = -motion.attitude.pitch * 180 / .pi
-            let time = motion.timestamp
-            MainActor.assumeIsolated {
-                self?.ingestHead(lookingDown: lookingDown, verticalAccel: vertical, at: time)
-            }
-        }
-        Task { [weak self] in
-            while let self, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                let live = ProcessInfo.processInfo.systemUptime - self.lastHeadSample < 1.5
-                if live != self.airPodsLive { self.airPodsLive = live }
-            }
-        }
-    }
+    var airPodsLive: Bool { airPods.live }
 
     private func ingestHead(lookingDown: Double, verticalAccel: Double, at time: TimeInterval) {
-        lastHeadSample = time
-        if !airPodsLive { airPodsLive = true }
         guard !demoMode, phase == .calibrating || phase == .squatting else { return }
         processor.ingestHead(pitchDegrees: lookingDown, verticalAccel: verticalAccel, at: time)
         headTilt = processor.currentHeadTilt
@@ -122,7 +97,7 @@ final class SquatSession {
         headTilt = 0
 
         UIApplication.shared.isIdleTimerDisabled = true
-        coach.activate()
+        coach.activate(ducking: true)
         haptics.prepare()
 
         runTask = Task { [weak self] in

@@ -26,6 +26,8 @@ public struct Rep: Identifiable, Equatable, Sendable {
     /// Deepest thigh angle reached, in degrees from vertical.
     public let depth: Double
     public let hitTarget: Bool
+    /// Seconds spent at or below the depth goal.
+    public let timeAtDepth: TimeInterval
     /// How far the head dropped, from the AirPods, if they were connected.
     public var headDrop: Double?
     /// Most the head tipped down during the rep, in degrees, from the AirPods.
@@ -33,6 +35,8 @@ public struct Rep: Identifiable, Equatable, Sendable {
 
     public var descentDuration: TimeInterval { bottomTime - startTime }
     public var ascentDuration: TimeInterval { endTime - bottomTime }
+    /// From starting down until back up.
+    public var timeUnderTension: TimeInterval { endTime - startTime }
 }
 
 public enum RepEvent: Equatable, Sendable {
@@ -53,7 +57,7 @@ public struct RepDetector: Sendable {
 
     private enum Phase: Sendable {
         case standing
-        case moving(start: TimeInterval, deepest: Double, deepestTime: TimeInterval, reachedTarget: Bool)
+        case moving(start: TimeInterval, deepest: Double, deepestTime: TimeInterval, reachedTarget: Bool, atDepth: TimeInterval, last: TimeInterval)
     }
 
     private var phase: Phase = .standing
@@ -83,12 +87,13 @@ public struct RepDetector: Sendable {
             guard angle > config.descentAngle else { return [] }
             let start = lastStandingTime ?? time
             let reached = angle >= config.targetAngle
-            phase = .moving(start: start, deepest: angle, deepestTime: time, reachedTarget: reached)
+            phase = .moving(start: start, deepest: angle, deepestTime: time, reachedTarget: reached, atDepth: 0, last: time)
             return reached ? [.descending, .reachedTarget] : [.descending]
 
-        case let .moving(start, deepest, deepestTime, reachedTarget):
+        case let .moving(start, deepest, deepestTime, reachedTarget, atDepth, last):
             var events: [RepEvent] = []
-            var deepest = deepest, deepestTime = deepestTime, reachedTarget = reachedTarget
+            var deepest = deepest, deepestTime = deepestTime, reachedTarget = reachedTarget, atDepth = atDepth
+            if angle >= config.targetAngle { atDepth += max(0, time - last) }
             if angle > deepest {
                 deepest = angle
                 deepestTime = time
@@ -108,13 +113,15 @@ public struct RepDetector: Sendable {
                         bottomTime: deepestTime,
                         endTime: time,
                         depth: deepest,
-                        hitTarget: deepest >= config.targetAngle
+                        hitTarget: deepest >= config.targetAngle,
+                        timeAtDepth: atDepth
                     )))
                 } else {
                     events.append(.tooShallow(depth: deepest))
                 }
             } else {
-                phase = .moving(start: start, deepest: deepest, deepestTime: deepestTime, reachedTarget: reachedTarget)
+                phase = .moving(start: start, deepest: deepest, deepestTime: deepestTime, reachedTarget: reachedTarget,
+                                atDepth: atDepth, last: time)
             }
             return events
         }

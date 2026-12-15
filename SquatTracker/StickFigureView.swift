@@ -6,6 +6,7 @@ enum Palette {
     static let card = Color.white.opacity(0.06)
     static let hit = Color(red: 0.72, green: 1.0, blue: 0.32)
     static let miss = Color(red: 1.0, green: 0.62, blue: 0.25)
+    static let alert = Color(red: 1.0, green: 0.36, blue: 0.36)
     static let figure = Color.white
     static let faint = Color.white.opacity(0.35)
 }
