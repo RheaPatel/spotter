@@ -48,8 +48,19 @@ public struct PostureMonitor: Sendable {
     private var lastAlert: TimeInterval?
     private var uprightSince: TimeInterval?
 
-    public init(config: PostureConfig = PostureConfig()) {
+    /// - Parameter reference: a sit-tall head pitch saved from an earlier
+    ///   session. With one, watching starts straight away instead of calibrating.
+    public init(config: PostureConfig = PostureConfig(), reference: Double? = nil) {
         self.config = config
+        self.reference = reference
+    }
+
+    /// The middle of your forward tilt this session, a fair picture of how you
+    /// usually sat. Nil until there's at least `PostureBaseline.minimumSession` of it.
+    public var typicalTilt: Double? {
+        guard totalTime >= PostureBaseline.minimumSession, !timeline.isEmpty else { return nil }
+        let sorted = timeline.map(\.tilt).sorted()
+        return sorted[sorted.count / 2]
     }
 
     public var totalTime: TimeInterval { uprightTime + slouchTime }
@@ -59,6 +70,13 @@ public struct PostureMonitor: Sendable {
     ///   - pitch: head nod angle in degrees, larger is looking further down.
     ///   - time: seconds.
     public mutating func ingest(pitch: Double, at time: TimeInterval) -> [PostureEvent] {
+        if let reference, startTime == nil {
+            // Using a saved reference: the first reading starts the session.
+            startTime = time
+            lastTime = time
+            tilt = filter.update(pitch - reference, at: time)
+            return [.calibrated]
+        }
         guard let reference else {
             calibration.append((time, pitch))
             calibration.removeAll { time - $0.time > calibrationWindow }

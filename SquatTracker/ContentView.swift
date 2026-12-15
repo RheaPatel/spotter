@@ -8,21 +8,35 @@ struct SquatView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
-                statusRow
-                StickFigureView(thighAngle: session.angle, headTilt: session.headTilt, targetAngle: session.targetAngle)
-                    .frame(maxWidth: .infinity, minHeight: 280)
-                    .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 28).fill(Palette.card))
-                    .overlay(RoundedRectangle(cornerRadius: 28).stroke(Palette.hit.opacity(flash ? 0.9 : 0), lineWidth: 3))
-                readout
-                repStrip
-                Spacer(minLength: 0)
-                hint
-                startButton
+            ScrollView {
+                VStack(spacing: 14) {
+                    statusRow
+                    StickFigureView(thighAngle: session.angle, headTilt: session.headTilt, targetAngle: session.targetAngle)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 280)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 28).fill(Palette.card))
+                        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Palette.hit.opacity(flash ? 0.9 : 0), lineWidth: 3))
+                    readout
+                    repStrip
+                }
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            .scrollBounceBehavior(.basedOnSize)
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 10) {
+                    hint
+                    startButton
+                    if needsBaseline {
+                        Button("Skip and start a set") { session.start() }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+                .background(Palette.background)
+            }
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("Squat")
             .toolbarColorScheme(.dark, for: .navigationBar)
@@ -36,7 +50,8 @@ struct SquatView: View {
             .sheet(isPresented: $showSettings) { SettingsView(session: session) }
             .sheet(isPresented: Binding(get: { session.phase == .finished }, set: { if !$0 { session.dismissSummary() } })) {
                 if let summary = session.summary {
-                    SummaryView(summary: summary, frames: session.frames)
+                    SummaryView(summary: summary, frames: session.frames,
+                                baseline: session.baseline, isBaseline: session.summaryIsBaseline)
                 }
             }
         }
@@ -55,7 +70,8 @@ struct SquatView: View {
                 Chip(icon: "airpods", text: session.airPodsLive ? "AirPods" : "No AirPods", on: session.airPodsLive)
             }
             Spacer()
-            Text("Goal \(Int(session.targetAngle))°")
+            Text(session.baseline.map { "Goal \(Int(session.targetAngle))° · Best \(Int($0.depth.rounded()))°" }
+                 ?? "Goal \(Int(session.targetAngle))°")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
         }
@@ -105,13 +121,20 @@ struct SquatView: View {
             } else {
                 switch session.phase {
                 case .idle, .finished:
+                    if session.baseline == nil {
+                        Text("Start with \(SquatBaseline.repsToCapture) of your best squats. Spotter sets your goal from them and compares every set to them.")
+                    } else {
                     Text(session.demoMode
                          ? "Demo mode plays a pretend set so you can see how it works."
                          : "Tap start, put your phone in your front pocket, and stand tall. Your AirPods will count you in.")
+                    }
                 case .countdown(let n):
                     Text("Pocket it… \(n)").font(.title3.bold()).foregroundStyle(.white)
                 case .calibrating:
                     Text("Stand tall and hold still").font(.title3.bold()).foregroundStyle(.white)
+                case .squatting where session.capturingBaseline:
+                    Text("Baseline: \(SquatBaseline.repsToCapture) of your best squats. \(session.reps.count) done.")
+                        .font(.title3.bold()).foregroundStyle(.white)
                 case .squatting:
                     Text(session.demoMode ? "Squatting…" : "Squat! Take your phone out and tap stop when you're done, or just stand still for 10 seconds.")
                 }
@@ -123,11 +146,13 @@ struct SquatView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var needsBaseline: Bool { !session.isRunning && session.baseline == nil }
+
     private var startButton: some View {
         Button {
-            session.isRunning ? session.stop() : session.start()
+            if session.isRunning { session.stop() } else if needsBaseline { session.startBaseline() } else { session.start() }
         } label: {
-            Text(session.isRunning ? "Stop" : "Start set")
+            Text(session.isRunning ? "Stop" : needsBaseline ? "Set your baseline" : "Start set")
                 .font(.title3.bold())
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 18)

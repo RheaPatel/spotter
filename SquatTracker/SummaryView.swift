@@ -5,6 +5,9 @@ import SwiftUI
 struct SummaryView: View {
     let summary: SetSummary
     let frames: [Frame]
+    var baseline: SquatBaseline? = nil
+    /// This set was the one that just set your baseline.
+    var isBaseline = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -12,6 +15,11 @@ struct SummaryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     headline
+                    if isBaseline, let baseline {
+                        baselineSaved(baseline)
+                    } else if let baseline, summary.count > 0 {
+                        versusBaseline(baseline)
+                    }
                     if !frames.isEmpty {
                         ReplayView(frames: frames, targetAngle: summary.targetAngle)
                     }
@@ -24,7 +32,7 @@ struct SummaryView: View {
                 .padding(20)
             }
             .background(Palette.background.ignoresSafeArea())
-            .navigationTitle("Set done")
+            .navigationTitle(isBaseline ? "Baseline saved" : "Set done")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -41,6 +49,33 @@ struct SummaryView: View {
                     color: summary.hitCount == summary.count && summary.count > 0 ? Palette.hit : .white)
             if let avg = summary.averageDepth {
                 BigStat(value: "\(Int(avg.rounded()))°", label: "avg depth")
+            }
+        }
+    }
+
+    private func baselineSaved(_ baseline: SquatBaseline) -> some View {
+        Card(title: "Your baseline") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("From your \(baseline.repCount == 1 ? "best rep" : "best \(baseline.repCount) reps"). Your depth goal is now \(Int(baseline.suggestedGoal))°, and every set from here is compared to this.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                BaselineGrid(baseline: baseline)
+            }
+        }
+    }
+
+    private func versusBaseline(_ baseline: SquatBaseline) -> some View {
+        Card(title: "Vs your baseline") {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                ForEach(summary.compared(to: baseline), id: \.label) { line in
+                    GridRow {
+                        Text(line.label).font(.subheadline).foregroundStyle(.secondary)
+                        Text(line.text)
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(line.better == true ? Palette.hit : line.better == false ? Palette.miss : .white)
+                    }
+                }
             }
         }
     }
@@ -208,6 +243,29 @@ struct StatLine: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.body.weight(.semibold)).monospacedDigit()
+        }
+    }
+}
+
+/// The numbers that make up a baseline, for the summary and settings.
+struct BaselineGrid: View {
+    let baseline: SquatBaseline
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
+            GridRow {
+                StatLine(label: "Depth", value: "\(Int(baseline.depth.rounded()))°")
+                StatLine(label: "Under tension", value: String(format: "%.1fs per rep", baseline.timeUnderTension))
+            }
+            GridRow {
+                StatLine(label: "Down", value: String(format: "%.1fs", baseline.descent))
+                StatLine(label: "Up", value: String(format: "%.1fs", baseline.ascent))
+            }
+            if let drop = baseline.headDrop {
+                GridRow {
+                    StatLine(label: "Head drop", value: "~\(Int((drop * 100).rounded())) cm")
+                }
+            }
         }
     }
 }

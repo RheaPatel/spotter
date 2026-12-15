@@ -1,12 +1,41 @@
+import SquatCore
 import SwiftUI
 
 struct SettingsView: View {
     @Bindable var session: SquatSession
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmClear = false
+
+    private var baselineSection: some View {
+        Section {
+            if let baseline = session.baseline {
+                BaselineGrid(baseline: baseline).padding(.vertical, 4)
+                Button("Redo baseline") {
+                    dismiss()
+                    session.startBaseline()
+                }
+                Button("Clear baseline", role: .destructive) { confirmClear = true }
+            } else {
+                Button("Set your baseline") {
+                    dismiss()
+                    session.startBaseline()
+                }
+            }
+        } header: {
+            Text("Baseline")
+        } footer: {
+            if let baseline = session.baseline {
+                Text("Saved \(baseline.recordedAt.formatted(date: .abbreviated, time: .omitted))\(session.demoMode ? " in demo mode" : ""). Every set is compared to it.")
+            } else {
+                Text("Do \(SquatBaseline.repsToCapture) of your best squats once. Spotter sets your depth goal from them and compares every set to them.")
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
+                baselineSection
                 Section {
                     VStack(alignment: .leading) {
                         HStack {
@@ -34,6 +63,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .confirmationDialog("Clear your baseline?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear baseline", role: .destructive) { session.clearBaseline() }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

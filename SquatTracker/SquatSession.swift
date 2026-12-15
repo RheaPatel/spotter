@@ -25,6 +25,12 @@ final class SquatSession {
     /// Bumps every time you hit depth, so the screen can flash.
     private(set) var depthHits = 0
     private(set) var notice: String?
+    /// Your saved best squat, if you've set one. Demo mode keeps its own.
+    private(set) var baseline: SquatBaseline?
+    /// True while you're doing the reps that set your baseline.
+    private(set) var capturingBaseline = false
+    /// True when the summary on screen is a fresh baseline rather than a normal set.
+    private(set) var summaryIsBaseline = false
 
     var targetAngle: Double = UserDefaults.standard.object(forKey: "targetAngle") as? Double ?? 90 {
         didSet { UserDefaults.standard.set(targetAngle, forKey: "targetAngle") }
@@ -36,8 +42,29 @@ final class SquatSession {
         }
     }
     var demoMode: Bool = UserDefaults.standard.bool(forKey: "demoMode") {
-        didSet { UserDefaults.standard.set(demoMode, forKey: "demoMode") }
+        didSet {
+            UserDefaults.standard.set(demoMode, forKey: "demoMode")
+            baseline = Self.loadBaseline(demo: demoMode)
+        }
     }
+
+    private static func baselineKey(demo: Bool) -> String { demo ? "squatBaselineDemo" : "squatBaseline" }
+
+    private static func loadBaseline(demo: Bool) -> SquatBaseline? {
+        UserDefaults.standard.data(forKey: baselineKey(demo: demo)).flatMap { try? JSONDecoder().decode(SquatBaseline.self, from: $0) }
+    }
+
+    private func saveBaseline(_ baseline: SquatBaseline?) {
+        self.baseline = baseline
+        let key = Self.baselineKey(demo: demoMode)
+        if let baseline, let data = try? JSONEncoder().encode(baseline) {
+            UserDefaults.standard.set(data, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    func clearBaseline() { saveBaseline(nil) }
 
     var isRunning: Bool {
         switch phase {
@@ -65,6 +92,7 @@ final class SquatSession {
 
     init() {
         coach.voiceOn = voiceOn
+        baseline = Self.loadBaseline(demo: demoMode)
         airPods.listen("squat") { [weak self] sample in
             self?.ingestHead(lookingDown: sample.lookingDown, verticalAccel: sample.verticalAccel, at: sample.time)
         }
@@ -82,11 +110,20 @@ final class SquatSession {
 
     // MARK: Set lifecycle
 
-    func start() {
+    /// A short set of your best reps, saved as the baseline later sets are compared to.
+    func startBaseline() {
         guard !isRunning else { return }
+        capturingBaseline = true
+        if !start() { capturingBaseline = false }
+    }
+
+    /// - Returns: false if the set couldn't start.
+    @discardableResult
+    func start() -> Bool {
+        guard !isRunning else { return false }
         if !demoMode && !phoneMotion.isDeviceMotionAvailable {
             notice = "This phone's motion sensors aren't available here. Turn on Demo mode in settings to try it."
-            return
+            return false
         }
         notice = nil
         processor = SetProcessor(targetAngle: targetAngle)
@@ -109,6 +146,9 @@ final class SquatSession {
             } else {
                 self.coach.say("Demo mode.")
             }
+            if self.capturingBaseline {
+                self.coach.say("Do \(SquatBaseline.repsToCapture) of your best squats.")
+            }
             let count = self.demoMode ? 3 : 6
             for n in stride(from: count, through: 1, by: -1) {
                 self.phase = .countdown(n)
@@ -126,6 +166,7 @@ final class SquatSession {
                 self.startPhone()
             }
         }
+        return true
     }
 
     func stop() {
@@ -137,6 +178,8 @@ final class SquatSession {
         UIDevice.current.isProximityMonitoringEnabled = false
         UIApplication.shared.isIdleTimerDisabled = false
 
+        let wasBaseline = capturingBaseline
+        capturingBaseline = false
         guard phase == .squatting else {
             phase = .idle
             coach.deactivate()
@@ -147,12 +190,24 @@ final class SquatSession {
         frames = processor.frames
         let summary = processor.summary
         self.summary = summary
+        summaryIsBaseline = false
         phase = .finished
-        coach.say(summary.spoken, interrupt: true, thenDeactivate: true)
+
+        if wasBaseline, let fresh = SquatBaseline(reps: reps) {
+            saveBaseline(fresh)
+            targetAngle = fresh.suggestedGoal
+            summaryIsBaseline = true
+            coach.say("Baseline saved. Average \(Int(fresh.depth.rounded())) degrees. Your goal is now \(Int(fresh.suggestedGoal)).",
+                      interrupt: true, thenDeactivate: true)
+        } else {
+            coach.say(summary.spoken(comparedTo: baseline), interrupt: true, thenDeactivate: true)
+        }
     }
 
     func dismissSummary() {
         phase = .idle
+        angle = 0
+        headTilt = 0
     }
 
     // MARK: Sensors
@@ -170,7 +225,8 @@ final class SquatSession {
     }
 
     private func startDemo() {
-        demo = DemoSquats(depths: [96, 92, 101, 74, 95, 88, 99, 93].map { $0 + Double.random(in: -4...4) })
+        let depths: [Double] = capturingBaseline ? [98, 95, 100] : [96, 92, 101, 74, 95, 88, 99, 93]
+        demo = DemoSquats(depths: depths.map { $0 + Double.random(in: -4...4) })
         demoStart = ProcessInfo.processInfo.systemUptime
         demoTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 50, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.demoTick() }
@@ -201,7 +257,7 @@ final class SquatSession {
             switch event {
             case .calibrated:
                 phase = .squatting
-                coach.say("Go.", interrupt: true)
+                coach.say(capturingBaseline ? "Your best three. Go." : "Go.", interrupt: true)
             case .descending:
                 break
             case .reachedTarget:
@@ -209,10 +265,16 @@ final class SquatSession {
                 coach.chime()
                 haptics.impactOccurred()
             case let .completed(rep):
-                coach.say(rep.hitTarget ? "\(rep.number)" : "\(rep.number). Deeper.", interrupt: true)
+                // While setting a baseline there's no goal to miss yet.
+                coach.say(rep.hitTarget || capturingBaseline ? "\(rep.number)" : "\(rep.number). Deeper.", interrupt: true)
             case .tooShallow:
                 coach.say("Lower.", interrupt: true)
             }
+        }
+
+        if capturingBaseline, reps.count >= SquatBaseline.repsToCapture, !processor.isMidRep {
+            stop()
+            return
         }
 
         let now = ProcessInfo.processInfo.systemUptime

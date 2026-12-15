@@ -108,15 +108,31 @@ struct PostureView: View {
     }
 
     private var stats: some View {
-        HStack {
-            StatLine(label: "Upright", value: session.uprightShare.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")
-            Spacer()
-            StatLine(label: "Nudges", value: "\(session.alertCount)")
-            Spacer()
-            StatLine(label: "Watching", value: clock(session.uprightTime + session.slouchTime))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                StatLine(label: "Upright", value: session.uprightShare.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")
+                Spacer()
+                StatLine(label: "Nudges", value: "\(session.alertCount)")
+                Spacer()
+                StatLine(label: "Watching", value: clock(session.uprightTime + session.slouchTime))
+            }
+            if let line = usualLine {
+                Text(line).font(.footnote).foregroundStyle(.secondary)
+            }
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 22).fill(Palette.card))
+    }
+
+    /// How this session compares to how you usually sit.
+    private var usualLine: String? {
+        guard let usual = session.baseline?.usualTilt else {
+            return session.typicalTilt.map { "Mostly \(Int(max(0, $0).rounded()))° forward this time. After a couple of sessions you'll see how that compares to usual." }
+        }
+        guard let now = session.typicalTilt else { return "You usually sit about \(Int(max(0, usual).rounded()))° forward." }
+        let d = Int((now - usual).rounded())
+        if abs(d) < 2 { return "Mostly \(Int(max(0, now).rounded()))° forward, about your usual." }
+        return "Mostly \(Int(max(0, now).rounded()))° forward, \(abs(d))° \(d > 0 ? "more" : "less") than usual."
     }
 
     private var chart: some View {
@@ -144,8 +160,10 @@ struct PostureView: View {
                 Text("Put your AirPods in to start. Turn on Demo mode in settings to see how it works.")
             } else if session.phase == .watching {
                 Text("You can lock your phone. You'll hear a soft chime if you stay hunched over.")
+            } else if !session.isRunning && session.baseline != nil {
+                Text("Tap start. Spotter remembers how you sit tall, so it starts watching straight away.")
             } else if !session.isRunning {
-                Text("Sit up straight, then tap start. Your AirPods measure how far your head tips forward from there.")
+                Text("Sit up straight, then tap start. Your AirPods measure how far your head tips forward from there, and Spotter remembers it.")
             }
         }
         .font(.footnote)
@@ -267,6 +285,21 @@ struct PostureSettingsView: View {
                     }
                 } footer: {
                     Text("How far your head can tip forward from sitting tall, and for how long, before you hear a soft chime. Short glances down don't count.")
+                }
+                Section {
+                    if session.baseline != nil {
+                        Button("Sit tall again") { session.clearBaseline() }
+                    } else {
+                        Text("Not set yet").foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Sit-tall baseline")
+                } footer: {
+                    if let baseline = session.baseline {
+                        Text("Saved \(baseline.recordedAt.formatted(date: .abbreviated, time: .omitted)). If your AirPods sit differently in your ears, sit tall again to reset it. Your usual tilt starts over too.")
+                    } else {
+                        Text("Set the first time you start watching.")
+                    }
                 }
                 Section {
                     Toggle("Demo mode", isOn: $session.demoMode)

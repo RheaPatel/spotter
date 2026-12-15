@@ -6,6 +6,7 @@ A just-for-fun iPhone fitness coach that uses the sensors you already carry: you
 
 Put your phone in your front pocket and your AirPods in.
 
+- **Baseline.** The first time, you do 3 of your best squats. Spotter saves your depth, tempo, time under tension and head drop, sets your depth goal from them, and shows how every later set compares ("6° shallower", "0.4s longer per rep"). Redo or clear it in settings.
 - **Depth.** The phone tilts with your thigh, so it knows your thigh's angle from vertical. 90° is thigh parallel to the floor.
 - **A chime at depth.** When you hit your goal you hear a ding in your AirPods and feel a buzz in your pocket.
 - **Rep counting.** A voice counts each rep and says "Deeper" when one falls short.
@@ -15,7 +16,7 @@ Put your phone in your front pocket and your AirPods in.
 
 ## Posture
 
-Sit up straight with your AirPods in and tap start. Spotter remembers that head angle, and if you stay hunched forward past your limit (15° by default) for more than a minute, you hear a soft chime. Glancing down at your phone doesn't count. It keeps track of how much of the time you sat upright.
+Sit up straight with your AirPods in and tap start. Spotter remembers that head angle, so next time it starts watching straight away. If you stay hunched forward past your limit (15° by default) for more than a minute, you hear a soft chime. Glancing down at your phone doesn't count. It keeps track of how much of the time you sat upright, and after a couple of sessions it learns how far forward you usually sit and tells you when today is different.
 
 Nothing leaves the phone. No accounts, no network.
 
@@ -41,7 +42,7 @@ No iPhone handy? Each tab has a **Demo mode** in its settings that plays a prete
 
 ## Layout
 
-- `SquatCore/` is a Swift package with all the logic (calibration, rep detection, time under tension, head-drop estimate, posture monitor, pose) and its tests. No UIKit, no sensors.
+- `SquatCore/` is a Swift package with all the logic (calibration, rep detection, time under tension, baselines, head-drop estimate, posture monitor, pose) and its tests. No UIKit, no sensors.
 - `SquatTracker/` is the SwiftUI app: sensors, voice coach, chimes, stick figures, summaries.
 
 ```bash
@@ -56,3 +57,4 @@ This was built and tested in the simulator with synthetic data. On a phone, chec
 - how stable the thigh angle is in a loose vs. tight pocket
 - whether posture keeps listening with the phone locked (it keeps an audio session running for this)
 - the head-drop numbers, which are the roughest estimate here
+- whether a saved sit-tall angle still fits the next day, since AirPods can sit a little differently in your ears each time. If not, tap **Sit tall again** in posture settings
