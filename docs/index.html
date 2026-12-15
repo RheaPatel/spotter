@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spotter</title>
+<meta name="description" content="A squat coach that runs in your phone's browser. Put your phone in your pocket and it counts your reps, chimes when you hit depth, and times how long you're under tension.">
+<meta name="theme-color" content="#0d0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spotter">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0f14'/%3E%3Ccircle cx='38' cy='14' r='6' fill='%23b8ff52'/%3E%3Cpath d='M36 22 L26 36 L40 42 L38 56 M26 36 L48 28' stroke='%23b8ff52' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <header class="top">
+    <div>
+      <h1>Spotter</h1>
+      <p class="tagline">Squat coach in your pocket</p>
+    </div>
+    <button id="settingsButton" class="icon-button" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </button>
+  </header>
+
+  <div class="status-row">
+    <span id="modeChip" class="chip"></span>
+    <span id="goalLabel" class="goal"></span>
+  </div>
+
+  <section class="card figure-card" id="figureCard">
+    <canvas id="figure" aria-label="Squat figure"></canvas>
+  </section>
+
+  <section class="readout">
+    <div>
+      <div id="angle" class="big">0°</div>
+      <div class="caption">thigh from vertical</div>
+    </div>
+    <div class="right">
+      <div id="reps" class="big">0</div>
+      <div id="repsLabel" class="caption">reps</div>
+    </div>
+  </section>
+
+  <div id="repStrip" class="rep-strip" aria-hidden="true"></div>
+</main>
+
+<footer class="controls">
+  <p id="hint" class="hint"></p>
+  <button id="primary" class="primary"><span class="fill"></span><span class="label"></span></button>
+  <button id="secondary" class="secondary"></button>
+</footer>
+
+<dialog id="settings" class="sheet">
+  <div class="sheet-head">
+    <h2>Settings</h2>
+    <button class="done" data-close>Done</button>
+  </div>
+  <div class="sheet-body">
+    <h3>Baseline</h3>
+    <div class="group" id="baselineGroup"></div>
+    <p class="footnote" id="baselineNote"></p>
+
+    <div class="group">
+      <label class="row slider-row">
+        <span class="row-line"><span>Depth goal</span><span id="goalValue" class="muted"></span></span>
+        <input id="goalSlider" type="range" min="70" max="115" step="5">
+      </label>
+    </div>
+    <p class="footnote">Thigh angle from vertical. 90° is thigh parallel to the floor; more is below parallel. You hear a chime when you hit it.</p>
+
+    <div class="group">
+      <label class="row toggle-row"><span>Voice coach</span><input id="voiceToggle" type="checkbox" role="switch"></label>
+      <label class="row toggle-row"><span>Demo mode</span><input id="demoToggle" type="checkbox" role="switch"></label>
+    </div>
+    <p class="footnote">Demo mode plays a pretend set so you can see how it works without squatting.</p>
+
+    <h3>How it works</h3>
+    <p class="footnote prose">Your phone sits in your front pocket and tilts with your thigh, so its motion sensor knows how deep you go. Keep this page open: the screen stays on while you squat, and you stop by holding the button, so a pocket tap can't end your set. Everything stays on your phone.</p>
+    <p class="footnote prose">The <a href="https://github.com/RheaPatel/spotter">iPhone app</a> also uses your AirPods to track your head and has a posture coach. Websites can't read AirPods motion, so this version is squats only.</p>
+  </div>
+</dialog>
+
+<dialog id="summary" class="sheet full">
+  <div class="sheet-head">
+    <h2 id="summaryTitle">Set done</h2>
+    <button class="done" data-close>Done</button>
+  </div>
+  <div class="sheet-body" id="summaryBody"></div>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

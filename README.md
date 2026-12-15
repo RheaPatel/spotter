@@ -1,6 +1,12 @@
 # Spotter
 
-A just-for-fun iPhone fitness coach that uses the sensors you already carry: your phone and your AirPods.
+A just-for-fun fitness coach that uses the sensors you already carry: your phone and your AirPods.
+
+[![Try it on your phone](https://img.shields.io/badge/Try_it-on_your_phone-b8ff52?style=for-the-badge&labelColor=0d0f14)](https://rheapatel.github.io/spotter/)
+
+Open that link on your phone, tap **Set your baseline**, allow motion access, and slip the phone into your front pocket. Nothing to install. On a computer it plays a demo.
+
+The web version does squats from your phone's motion sensor. The iPhone app below adds AirPods head tracking and the posture coach, because websites can't read AirPods motion.
 
 ## Squats
 
@@ -42,11 +48,14 @@ No iPhone handy? Each tab has a **Demo mode** in its settings that plays a prete
 
 ## Layout
 
+- `docs/` is the web version, served by GitHub Pages: plain HTML, CSS and JavaScript, no build step. `docs/core.js` is the squat logic ported from `SquatCore`.
+
 - `SquatCore/` is a Swift package with all the logic (calibration, rep detection, time under tension, baselines, head-drop estimate, posture monitor, pose) and its tests. No UIKit, no sensors.
 - `SquatTracker/` is the SwiftUI app: sensors, voice coach, chimes, stick figures, summaries.
 
 ```bash
 cd SquatCore && swift test
+node --test WebTests/*.test.mjs
 ```
 
 ## Not yet tried on a real device
